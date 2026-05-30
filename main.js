@@ -2756,6 +2756,12 @@ class AnalysisCanvasView extends ItemView {
     this.escapeRestorePending = false;
     this.edgeRefreshHandles = [];
     this.edgeRefreshToken = 0;
+    this.searchBarEl = null;
+    this.searchInputEl = null;
+    this.searchQuery = "";
+    this.searchResults = [];
+    this.searchResultIndex = -1;
+    this.scope?.register?.(["Mod"], "f", (event) => { event.preventDefault(); this.toggleSearchBar(true); return false; });
     this.scope?.register?.(["Mod"], "z", (event) => this.handleHistoryShortcut(event?.shiftKey ? 1 : -1, event));
     this.scope?.register?.(["Mod", "Shift"], "z", (event) => this.handleHistoryShortcut(1, event));
     this.scope?.register?.(["Mod"], "y", (event) => this.handleHistoryShortcut(1, event));
@@ -2850,7 +2856,9 @@ class AnalysisCanvasView extends ItemView {
     this.planeEl.append(this.nodeLayerEl, this.edgeSvgEl, this.edgeHandleLayerEl);
     this.canvasWrapEl.append(this.planeEl, this.selectionBoxEl, this.inspectorEl, this.wordConsoleEl);
     this.bodyEl.append(this.canvasWrapEl);
-    this.rootEl.append(this.toolbarEl, this.bodyEl);
+    this.searchBarEl = createEl("div", "analysis-canvas-search-bar");
+    this.searchBarEl.style.display = "none";
+    this.rootEl.append(this.toolbarEl, this.searchBarEl, this.bodyEl);
     content.append(this.rootEl);
 
     this.applyCanvasSettings();
@@ -3088,7 +3096,15 @@ class AnalysisCanvasView extends ItemView {
       this.deleteCurrentFile();
     });
 
-    fileActions.append(defaults, renameFile, deleteFile);
+    const searchBtn = createEl("button", "analysis-canvas-search-button");
+    searchBtn.type = "button";
+    searchBtn.title = "Search cards (Ctrl+F)";
+    searchBtn.setAttribute("aria-label", "Search");
+    if (typeof setIcon === "function") setIcon(searchBtn, "search");
+    else searchBtn.textContent = "Search";
+    searchBtn.addEventListener("click", () => this.toggleSearchBar());
+
+    fileActions.append(defaults, searchBtn, renameFile, deleteFile);
     this.toolbarEl.append(title, modeGroup, liveNote, fileActions);
   }
 
@@ -6246,6 +6262,12 @@ class AnalysisCanvasView extends ItemView {
     if (event.target?.closest?.(".analysis-inline-editor") && event.key !== "Escape") return;
 
     const key = event.key?.toLowerCase?.() || "";
+    if ((event.ctrlKey || event.metaKey) && key === "f" && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.toggleSearchBar(true);
+      return;
+    }
     const isUndoRedo = (event.ctrlKey || event.metaKey)
       && !event.altKey
       && (key === "z" || key === "y");
@@ -6298,7 +6320,9 @@ class AnalysisCanvasView extends ItemView {
     event?.stopPropagation?.();
     event?.stopImmediatePropagation?.();
 
-    if (this.activeImageSuggest?.isVisible?.()) {
+    if (this.searchBarEl?.style?.display !== "none") {
+      this.closeSearchBar();
+    } else if (this.activeImageSuggest?.isVisible?.()) {
       this.activeImageSuggest.close();
     } else if (this.inlineEditor) {
       this.closeInlineEditor(false);
@@ -8694,6 +8718,157 @@ class AnalysisCanvasView extends ItemView {
       return;
     }
     this.scheduleSaveOnly();
+  }
+
+  toggleSearchBar(forceOpen = false) {
+    if (!this.searchBarEl) return;
+    const isOpen = this.searchBarEl.style.display !== "none";
+    if (isOpen && !forceOpen) {
+      this.closeSearchBar();
+      return;
+    }
+    this.searchBarEl.style.display = "flex";
+    this.searchBarEl.replaceChildren();
+
+    this.searchInputEl = createEl("input", "analysis-canvas-search-input");
+    this.searchInputEl.type = "text";
+    this.searchInputEl.placeholder = "Search cards…";
+    this.searchInputEl.value = this.searchQuery || "";
+
+    const countEl = createEl("span", "analysis-canvas-search-count");
+    countEl.textContent = "";
+
+    const prevBtn = createEl("button", "analysis-canvas-search-nav-button", "▲");
+    prevBtn.type = "button";
+    prevBtn.title = "Previous match (Shift+Enter)";
+    const nextBtn = createEl("button", "analysis-canvas-search-nav-button", "▼");
+    nextBtn.type = "button";
+    nextBtn.title = "Next match (Enter)";
+    const closeBtn = createEl("button", "analysis-canvas-search-close-button", "×");
+    closeBtn.type = "button";
+    closeBtn.title = "Close (Escape)";
+
+    const runSearch = () => {
+      this.searchQuery = this.searchInputEl.value;
+      this.executeSearch();
+      this.updateSearchCount(countEl);
+    };
+
+    this.searchInputEl.addEventListener("input", runSearch);
+    this.searchInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); this.navigateSearch(-1); this.updateSearchCount(countEl); }
+      else if (e.key === "Enter") { e.preventDefault(); this.navigateSearch(1); this.updateSearchCount(countEl); }
+      else if (e.key === "Escape") { e.preventDefault(); this.closeSearchBar(); }
+    });
+    prevBtn.addEventListener("click", () => { this.navigateSearch(-1); this.updateSearchCount(countEl); });
+    nextBtn.addEventListener("click", () => { this.navigateSearch(1); this.updateSearchCount(countEl); });
+    closeBtn.addEventListener("click", () => this.closeSearchBar());
+
+    this.searchBarEl.append(this.searchInputEl, countEl, prevBtn, nextBtn, closeBtn);
+    this.searchInputEl.focus();
+    if (this.searchQuery) runSearch();
+  }
+
+  closeSearchBar() {
+    if (!this.searchBarEl) return;
+    this.searchBarEl.style.display = "none";
+    this.searchBarEl.replaceChildren();
+    this.searchInputEl = null;
+    this.clearSearchHighlights();
+    this.searchResults = [];
+    this.searchResultIndex = -1;
+    this.canvasWrapEl?.focus?.({ preventScroll: true });
+  }
+
+  executeSearch() {
+    this.clearSearchHighlights();
+    this.searchResults = [];
+    this.searchResultIndex = -1;
+    const query = (this.searchQuery || "").trim().toLowerCase();
+    if (!query) return;
+
+    (this.state.nodes || []).forEach((node) => {
+      const title = (node.title || "").toLowerCase();
+      const body = (node.body || "").toLowerCase();
+      if (title.includes(query) || body.includes(query)) {
+        this.searchResults.push(node.id);
+        const card = this.nodeElById.get(node.id);
+        if (card) card.classList.add("is-search-match");
+      }
+    });
+
+    this.highlightSearchWords();
+    if (this.searchResults.length) {
+      this.searchResultIndex = 0;
+      this.focusSearchResult();
+    }
+  }
+
+  highlightSearchWords() {
+    const query = (this.searchQuery || "").trim().toLowerCase();
+    if (!query) return;
+    for (const nodeId of this.searchResults) {
+      for (const part of ["title", "body"]) {
+        const wordEls = this.wordElsByNodePart.get(`${nodeId}:${part}`) || [];
+        for (let start = 0; start < wordEls.length; start++) {
+          let combined = "";
+          for (let end = start; end < wordEls.length; end++) {
+            if (end > start) combined += " ";
+            combined += (wordEls[end].textContent || "").toLowerCase();
+            if (combined.includes(query)) {
+              for (let i = start; i <= end; i++) {
+                wordEls[i].classList.add("is-search-word-match");
+              }
+              break;
+            }
+            if (combined.length > query.length + 100) break;
+          }
+        }
+      }
+    }
+  }
+
+  navigateSearch(direction) {
+    if (!this.searchResults.length) return;
+    this.searchResultIndex = (this.searchResultIndex + direction + this.searchResults.length) % this.searchResults.length;
+    this.focusSearchResult();
+  }
+
+  focusSearchResult() {
+    if (this.searchResultIndex < 0 || this.searchResultIndex >= this.searchResults.length) return;
+    const nodeId = this.searchResults[this.searchResultIndex];
+    const node = (this.state.nodes || []).find((n) => n.id === nodeId);
+    if (!node) return;
+
+    this.nodeElById.forEach((card) => card.classList.remove("is-search-focus"));
+    const card = this.nodeElById.get(nodeId);
+    if (card) card.classList.add("is-search-focus");
+
+    const rect = this.canvasWrapEl?.getBoundingClientRect?.();
+    if (!rect) return;
+    const zoom = this.state.viewport?.zoom || 1;
+    this.state.viewport.x = rect.width / 2 - (node.x + node.width / 2) * zoom;
+    this.state.viewport.y = rect.height / 2 - (node.y + node.height / 2) * zoom;
+    this.applyViewport();
+  }
+
+  updateSearchCount(countEl) {
+    if (!countEl) return;
+    if (!this.searchResults.length) {
+      countEl.textContent = this.searchQuery?.trim() ? "0 results" : "";
+      return;
+    }
+    countEl.textContent = `${this.searchResultIndex + 1} / ${this.searchResults.length}`;
+  }
+
+  clearSearchHighlights() {
+    this.nodeElById.forEach((card) => {
+      card.classList.remove("is-search-match");
+      card.classList.remove("is-search-focus");
+    });
+    this.wordElByAnchorKey.forEach((word) => {
+      word.classList.remove("is-search-word-match");
+    });
   }
 
   async saveNow() {

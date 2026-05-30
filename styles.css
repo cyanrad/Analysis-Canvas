@@ -1953,3 +1953,99 @@ body.analysis-canvas-plugin-loaded {
   font-weight: 700;
   color: var(--analysis-canvas-muted);
 }
+
+.analysis-canvas-search-button {
+  display: inline-flex;
+  width: 30px;
+  min-width: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(170, 188, 220, 0.25);
+  color: #dbe7ff;
+  background: rgba(170, 188, 220, 0.1);
+}
+
+.analysis-canvas-search-button:hover {
+  border-color: rgba(170, 188, 220, 0.5);
+  background: rgba(170, 188, 220, 0.18);
+}
+
+.analysis-canvas-search-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.analysis-canvas-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(22, 24, 31, 0.96);
+}
+
+.analysis-canvas-search-input {
+  flex: 1;
+  max-width: 320px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid rgba(170, 188, 220, 0.3);
+  border-radius: 6px;
+  color: var(--analysis-canvas-text);
+  background: var(--analysis-canvas-panel-2);
+  font-size: 12px;
+  font-weight: 500;
+  outline: none;
+}
+
+.analysis-canvas-search-input:focus {
+  border-color: rgba(70, 166, 255, 0.7);
+  box-shadow: 0 0 0 2px rgba(70, 166, 255, 0.15);
+}
+
+.analysis-canvas-search-count {
+  color: var(--analysis-canvas-muted);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 60px;
+}
+
+.analysis-canvas-search-nav-button,
+.analysis-canvas-search-close-button {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  color: #dce6f7;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.analysis-canvas-search-nav-button:hover,
+.analysis-canvas-search-close-button:hover {
+  border-color: rgba(124, 199, 255, 0.5);
+  background: rgba(70, 166, 255, 0.14);
+}
+
+.analysis-card.is-search-match {
+  box-shadow: 0 0 0 2px rgba(240, 170, 43, 0.7), 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.analysis-card.is-search-focus {
+  box-shadow: 0 0 0 3px rgba(70, 166, 255, 0.9), 0 0 16px rgba(70, 166, 255, 0.3), 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.analysis-card-word.is-search-word-match {
+  background: rgba(240, 170, 43, 0.35);
+  box-shadow: 0 0 0 1px rgba(240, 170, 43, 0.6);
+  border-radius: 2px;
+}
