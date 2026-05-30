@@ -1,0 +1,9 @@
+{
+  "id": "analysis-canvas",
+  "name": "Analysis Canvas",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "A freeform analysis canvas that stores its boards as Markdown notes with live Obsidian links.",
+  "author": "Radwan",
+  "isDesktopOnly": false
+}
