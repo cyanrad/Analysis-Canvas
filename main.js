@@ -8810,18 +8810,9 @@ class AnalysisCanvasView extends ItemView {
     for (const nodeId of this.searchResults) {
       for (const part of ["title", "body"]) {
         const wordEls = this.wordElsByNodePart.get(`${nodeId}:${part}`) || [];
-        for (let start = 0; start < wordEls.length; start++) {
-          let combined = "";
-          for (let end = start; end < wordEls.length; end++) {
-            if (end > start) combined += " ";
-            combined += (wordEls[end].textContent || "").toLowerCase();
-            if (combined.includes(query)) {
-              for (let i = start; i <= end; i++) {
-                wordEls[i].classList.add("is-search-word-match");
-              }
-              break;
-            }
-            if (combined.length > query.length + 100) break;
+        for (const wordEl of wordEls) {
+          if ((wordEl.textContent || "").toLowerCase().includes(query)) {
+            wordEl.classList.add("is-search-word-match");
           }
         }
       }
